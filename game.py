@@ -10,6 +10,7 @@ import settings as cfg
 class Body:
     """Положение, скорость и ориентация объекта в тороидальном мире."""
 
+    radius = 0
     x: float
     y: float
     vx: float = 0
@@ -30,10 +31,30 @@ class Body:
         return math.hypot(dx, dy)
 
 
+    def touches(self, other):
+        """Проверить пересечение по радиусам двух объектов."""
+        return self.distance(other) <= self.radius + other.radius
+
+
+@dataclass
+class Ship(Body):
+    """Корабль игрока."""
+
+    radius = cfg.SHIP_R
+
+
+@dataclass
+class Asteroid(Body):
+    """Вращающийся астероид."""
+
+    radius = cfg.ROCK_R
+
+
 @dataclass
 class Missile(Body):
     """Ракета, которая исчезает по окончании времени полёта."""
 
+    radius = cfg.SHOT_R
     remaining: float = cfg.SHOT_TIME
 
 
@@ -58,13 +79,13 @@ class Game:
         """Сбросить счёт, запас кораблей и объекты нового раунда."""
         self.active = True
         self.score, self.lives = 0, cfg.LIVES
-        self.ship = Body(cfg.WIDTH / 2, cfg.HEIGHT / 2)
+        self.ship = Ship(cfg.WIDTH / 2, cfg.HEIGHT / 2)
         self.rocks, self.shots, self.blasts = [], [], []
         self.spawn_in, self.reload = 0, 0
 
     def spawn(self):
         """Добавить астероид со случайной скоростью вдали от корабля."""
-        rock = Body(random.randrange(cfg.WIDTH), random.randrange(cfg.HEIGHT))
+        rock = Asteroid(random.randrange(cfg.WIDTH), random.randrange(cfg.HEIGHT))
         if rock.distance(self.ship) < cfg.SAFE_DISTANCE:
             return
         direction = random.random() * math.tau
@@ -104,21 +125,21 @@ class Game:
         """Разрешить попадания ракет, затем одну потерю корабля за шаг."""
         for shot in self.shots[:]:
             for rock in self.rocks:
-                if shot.distance(rock) <= cfg.SHOT_R + cfg.ROCK_R:
+                if shot.touches(rock):
                     self.rocks.remove(rock)
                     self.shots.remove(shot)
                     self.blasts.append(Blast(rock.x, rock.y))
                     self.score += 1
                     break
         for rock in self.rocks:
-            if self.ship.distance(rock) <= cfg.SHIP_R + cfg.ROCK_R:
+            if self.ship.touches(rock):
                 self.blasts.append(Blast(rock.x, rock.y))
                 self.rocks.remove(rock)
                 if self.lives == 0:
                     self.active = False
                 else:
                     self.lives -= 1
-                    self.ship = Body(cfg.WIDTH / 2, cfg.HEIGHT / 2)
+                    self.ship = Ship(cfg.WIDTH / 2, cfg.HEIGHT / 2)
                 break
 
     def step(self, keys):
